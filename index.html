@@ -302,11 +302,11 @@
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
       scrollbar-width: none;
-      padding: 2px 2px 4px;
+      padding: 1px 2px 2px;
       justify-content: center;
       flex-wrap: wrap;
       pointer-events: auto;
-      margin-bottom: 6px;
+      margin-bottom: 0;
     }
     #cat-bar::-webkit-scrollbar { display: none; }
     .cat-pill {
@@ -316,8 +316,8 @@
       border: 2.5px solid #fff;
       border-bottom: 4px solid #E5D6E2;
       border-radius: 999px;
-      padding: 5px 11px;
-      font-size: 13px; font-weight: 900;
+      padding: 4px 10px;
+      font-size: 12px; font-weight: 900;
       cursor: pointer;
       white-space: nowrap;
       box-shadow: 0 4px 10px rgba(59, 46, 69, 0.14);
@@ -336,6 +336,36 @@
     .shadow-target-icon {
       font-size: 46px; line-height: 1;
       filter: drop-shadow(0 4px 8px rgba(59, 46, 69, 0.2));
+    }
+
+    @media (max-width: 520px) {
+      #hud-top { gap: 4px; }
+      .hud-pill { padding: 4px 10px; font-size: 13px; }
+      #brand-badge span { display: none; }
+      #brand-badge { padding: 3px; }
+      #cat-bar {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px;
+        max-width: 340px;
+        margin: 0 auto;
+        width: 100%;
+      }
+      .cat-pill {
+        justify-content: center;
+        padding: 4px 6px;
+        font-size: 11.5px;
+      }
+      #target-bar {
+        padding: 4px 10px 5px;
+        border-radius: 18px;
+      }
+      #stage-title { font-size: 12px; }
+      .stage-chip { font-size: 11px; padding: 2px 8px; }
+      .letter-slot { min-width: 30px; height: 32px; font-size: 19px; }
+      #touch-controls { padding: 0 12px 12px; }
+      .ctrl-btn { width: 68px; height: 68px; font-size: 12px; }
+      .move-btn { width: 64px; height: 64px; }
     }
   </style>
 </head>
@@ -562,12 +592,14 @@
     ];
 
     function uniqueNumOpts(ans, minN = 1, maxN = 10) {
-      const set = new Set([ans]);
-      while (set.size < 4) {
-        const cand = Math.max(minN, Math.min(maxN, ans + Math.floor(Math.random() * 5) - 2));
-        set.add(cand);
+      const pool = [];
+      for (let n = minN; n <= maxN; n++) {
+        if (n !== ans) pool.push(n);
       }
-      return Array.from(set).sort((x, y) => x - y);
+      // Prefer nearby distractors first, guaranteed termination even for ans = 1 or ans = 10!
+      pool.sort((a, b) => (Math.abs(a - ans) + Math.random() * 1.5) - (Math.abs(b - ans) + Math.random() * 1.5));
+      const opts = [ans, ...pool.slice(0, 3)];
+      return opts.sort((x, y) => x - y);
     }
 
     function buildCountingRounds() {
@@ -854,15 +886,29 @@
       return tex;
     }
 
+    function updateCameraForAspect(w, h) {
+      if (!camera) return;
+      const aspect = Math.max(0.38, w / Math.max(1, h));
+      camera.aspect = aspect;
+      const fovRad = camera.fov * Math.PI / 180;
+      // Ensure world x from -6.2 to +6.2 (all 4 floating tokens & pads) fits completely inside narrow phones!
+      const needZForWidth = 6.2 / (Math.tan(fovRad / 2) * aspect);
+      const z = aspect < 1.0 ? Math.min(34, Math.max(17.5, needZForWidth)) : 17.2;
+      const camY = aspect < 1.0 ? 5.6 : 4.9;
+      const lookY = aspect < 1.0 ? 3.55 : 3.4;
+      camera.position.set(0, camY, z);
+      camera.lookAt(0, lookY, 0);
+      camera.updateProjectionMatrix();
+    }
+
     function initThree() {
       const canvas = document.getElementById('three-canvas');
       scene = new THREE.Scene();
       scene.fog = new THREE.FogExp2(0xBAE8FF, 0.014);
 
       const w = window.innerWidth, h = window.innerHeight;
-      camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 120);
-      camera.position.set(0, 5.8, 16.5);
-      camera.lookAt(0, 2.35, 0);
+      camera = new THREE.PerspectiveCamera(48, w / h, 0.1, 140);
+      updateCameraForAspect(w, h);
 
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -926,7 +972,7 @@
       });
 
       // 4 Cute Floating Jump Pads/Platforms under the collectible tokens
-      const xs = [-4.8, -1.6, 1.6, 4.8];
+      const xs = [-4.5, -1.5, 1.5, 4.5];
       xs.forEach(px => {
         const pad = new THREE.Mesh(
           new THREE.CylinderGeometry(1.05, 1.15, 0.28, 18),
@@ -966,8 +1012,7 @@
 
     function onResize() {
       const w = window.innerWidth, h = window.innerHeight;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      updateCameraForAspect(w, h);
       renderer.setSize(w, h);
     }
 
@@ -993,14 +1038,14 @@
 
     function spawnTokens(items) {
       clearTokens();
-      const slots = [-4.8, -1.6, 1.6, 4.8];
+      const slots = [-4.5, -1.5, 1.5, 4.5];
       const shuffled = items.slice(0, 4).sort(() => Math.random() - 0.5);
       shuffled.forEach((item, i) => {
         const tex = makeTokenTexture(item.label, item.bg || '#FFF9C4', item.border || '#FFB84D', Boolean(item.isEmoji), Boolean(item.isShadow));
         const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 1.72), mat);
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 1.56), mat);
         const x = slots[i];
-        const y = item.y || 4.85;
+        const y = item.y || 4.15;
         mesh.position.set(x, y, 0.15);
         tokensGroup.add(mesh);
         activeTokens.push({
